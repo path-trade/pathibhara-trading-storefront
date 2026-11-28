@@ -1,35 +1,38 @@
 # Pathibhara Trading storefront
 
-The customer storefront and shopping cart run from `index.html`. It includes 732 products with prices and stock; SKU values remain in the catalog data for store reference and are not shown to shoppers. Square Checkout uses `server.mjs`; its access token is never sent to the browser.
+The shop is published on GitHub Pages. It includes the product catalog, shopping cart, languages, category filters, and guest delivery order form. Product SKUs are kept out of the customer view.
 
-## Square setup
+## Square Retail connection
 
-1. Set up an active Square seller account for Japan and enable online checkout.
-2. Copy `.env.example` to `.env` for local use, or set the same values as private environment variables on your host:
-   - `SQUARE_ENVIRONMENT=sandbox` for payment testing; use `production` only after sandbox review.
-   - `SQUARE_ACCESS_TOKEN` from the Square Developer Dashboard.
-   - `SQUARE_LOCATION_ID` for the store.
-3. Start the site with `npm start` and open `http://localhost:3000`.
-4. Confirm card, Apple Pay, and Google Pay availability in the Square account before enabling live payments. Checkout is hosted by Square; payment methods are controlled by account eligibility and settings.
+The Cloudflare Worker in square-worker/ connects the storefront to Square. It reads stock at your selected Square location, and the shop refreshes stock when opened and about once a minute. The Worker can also create a Square hosted card checkout link. Online checkout is disabled until you choose to enable it.
 
-Never publish the access token or put it into `index.html`. Square sends buyers to its hosted checkout page. Product lines use the Square catalog tokens from the supplied export; Square applies the catalog's item settings at checkout. The storefront's displayed stock is the export snapshot and is not a live inventory feed.
+The catalog variation IDs link website products to Square Retail inventory. Cloudflare builds refresh the Worker catalog map from index.html before deployment.
 
-## GitHub Pages
+### Set up the free Cloudflare Worker
 
-The included workflow publishes the repository root to GitHub Pages when `main` changes. In repository settings, set **Pages → Build and deployment → Source** to **GitHub Actions**. The catalog, photos, descriptions, language selector, category filters, and shopping cart are static website features.
+1. Create or sign in to Cloudflare and open Workers & Pages.
+2. Choose Create application, then Worker, then Connect to Git. Connect the repository path-trade/pathibhara-trading-storefront. Limit the connection to this repository if that option appears.
+3. Set the Worker root directory to square-worker. Enter npm install && npm run sync-catalog as the build command and npm run deploy as the deploy command. Keep the Worker name pathibhara-square-api.
+4. After the first deploy, open the Worker Settings, then Variables and Secrets. Add these as private secrets:
+   - SQUARE_ACCESS_TOKEN: production token with INVENTORY_READ for stock sync. Online card checkout also needs ORDERS_READ, ORDERS_WRITE, and PAYMENTS_WRITE.
+   - SQUARE_LOCATION_ID: the Square location whose stock should appear on the website.
+5. Deploy again. In Settings, enable the workers.dev address under Domains & Routes and copy the full Worker URL.
+6. Add that public Worker URL to config.js as the value of window.PATHIBHARA_API_BASE, then commit the file to main.
 
-## Square Checkout on GitHub Pages
+Never put the Square token in GitHub, config.js, or website code. Enter it only in Cloudflare's private Secret field. The Worker allows requests from https://path-trade.github.io and uses Square production. SQUARE_CHECKOUT_ENABLED is false by default. Enable it only after you confirm your Square permissions and checkout settings.
 
-GitHub Pages cannot run the Node server. To enable Square checkout, deploy `server.mjs` on a Node-capable host, set `SQUARE_ACCESS_TOKEN`, `SQUARE_LOCATION_ID`, and `SQUARE_ENVIRONMENT` as private host variables, and set `SQUARE_ALLOWED_ORIGINS` to the exact GitHub Pages site origin. Then put the deployed server origin into `config.js` as `window.PATHIBHARA_API_BASE`. Never place Square credentials in this repository or in `config.js`. Checkout stays disabled until the server reports that it is ready.
+Cloudflare Workers Free currently allows up to 100,000 requests per day. Monitor usage as the shop grows. The Worker briefly caches inventory responses; the storefront refreshes stock about once a minute.
 
-The displayed stock is the catalog export snapshot from October 3, 2026; call the store to confirm current availability. Verified exact name/size matches use the product photo from Ambika Japan and link to that product listing (74 items). Items without a verified photo use a category illustration instead of an unrelated product package image. Descriptions are brief summaries based on product names and categories; refer to the package for ingredients and preparation details.
+### Stock, phone orders, and checkout
 
-## Live Square inventory
+Sales rung into Square Retail update tracked Square inventory. This website reads Square's current IN_STOCK counts at the configured location. A customer who chooses Copy order & call the store makes a phone order; it will not change Square stock until the sale is entered in Square Retail. If you enable online checkout, Square processes payment using the linked catalog variations. The checkout page is hosted by Square, and available payment methods depend on your Square account settings. A customer's cash-on-delivery or card-on-delivery preference is included with the copied phone order.
 
-The server exposes `/api/inventory` and reads current `IN_STOCK` quantities from Square for the catalog variation IDs in the product list. It requires the Square access token to have `INVENTORY_READ` permission and the store's `SQUARE_LOCATION_ID`. The storefront refreshes Square quantities when a customer opens the page and every 60 seconds while it stays open. Products Square does not track continue to show the imported catalog snapshot. Only stock quantities are synchronized; this does not change catalog prices or product details.
+## Project files
 
-The website is on GitHub Pages, which cannot run the Node server. Deploy `server.mjs` to a Node-capable host, add `SQUARE_ACCESS_TOKEN`, `SQUARE_LOCATION_ID`, `SQUARE_ENVIRONMENT`, and `SQUARE_ALLOWED_ORIGINS` as private host variables, and then set the server's public origin in `config.js`. Never put a Square token in `config.js`, `index.html`, or a public commit. Start with Square sandbox credentials and use a production token only in the host's private settings after confirming the inventory mapping.
+- index.html — customer storefront and product catalog.
+- config.js — public Worker URL only; never put credentials here.
+- square-worker/ — free Cloudflare Worker and catalog sync setup.
+- server.mjs — optional Node version for local development or a Node host.
+- .env.example — names of private variables for local Node development; actual .env is ignored by Git.
 
-## Delivery orders
-
-Customers can enter their delivery address, house/building name, room number, and preferred payment at delivery. **Copy order & call the store** copies the full cart and contact details, then opens a phone call to 0566-95-2921 so the customer can confirm availability, delivery, and the total. The site does not store or automatically transmit customer details.
+GitHub Pages cannot run server.mjs. The Cloudflare Worker is the free Square connection described above.
